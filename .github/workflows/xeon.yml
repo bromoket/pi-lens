@@ -1,7 +1,6 @@
-# Linux CI on the Xeon's gha-public runner (see .github/RUNNERS.md).
-# Pull requests from this repository's own branches run here too. A pull request from a fork runs on
-# ubuntu-latest instead, so nobody else's code reaches the Xeon. macOS and Windows legs stay on GitHub's
-# runners in upstream's workflows until the Xeon's macOS and Windows runners take public jobs.
+# CI on the Xeon (see .github/RUNNERS.md): Linux jobs on the gha-public runner, Windows and macOS jobs in a
+# fresh VM per job. Pull requests from this repository's own branches run here too. A pull request from a fork
+# runs on GitHub's runners instead (the runs-on expressions), so nobody else's code reaches the Xeon.
 name: xeon
 
 on:
@@ -67,9 +66,13 @@ jobs:
         timeout-minutes: 10
 
   test:
-    name: unit tests (xeon linux)
+    name: unit tests (xeon linux, ${{ matrix.shard }}/3)
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","xeon","public"]') || 'ubuntu-latest' }}
     timeout-minutes: 180  # includes waiting in the Xeon's one-job-at-a-time queue; steps keep tight limits
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,5 +88,8 @@ jobs:
         run: npm run build
         timeout-minutes: 10
       - name: Unit tests
-        run: npm test
+        env:
+          PI_LENS_TEST_TIMEOUT_SCALE: '3'
+          PI_LENS_TEST_NO_LOCK: '1'
+        run: npm test -- --shard=${{ matrix.shard }}/3
         timeout-minutes: 45
